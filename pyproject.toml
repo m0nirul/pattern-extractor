@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pattern-extractor"
+version = "0.1.0"
+description = "A Python tool to define, extract, and structure data from semi-structured text files and logs."
+readme = "README.md"
+requires-python = ">=3.8"
+license = {text = "MIT"}
+authors = [
+    {name = "Your Name", email = "your.email@example.com"} # Replace with your name and email
+]
+keywords = ["pattern-extraction", "log-parsing", "data-extraction", "text-processing"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Topic :: Text Processing",
+    "Topic :: Utilities"
+]
+
+[project.urls]
+"Homepage" = "https://github.com/your-org/pattern-extractor"
+"Bug Tracker" = "https://github.com/your-org/pattern-extractor/issues"
