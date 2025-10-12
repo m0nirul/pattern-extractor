@@ -1,5 +1,5 @@
-# pattern_extractor/__init__.py
+from .patterns import Pattern
 
-"""Initialize the pattern_extractor package."""
-
-__version__ = "0.1.0"
+__all__ = [
+    "Pattern"
+]
