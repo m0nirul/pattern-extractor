@@ -1,56 +1,68 @@
 import re
-from typing import List, Optional
+import logging
 
+logger = logging.getLogger(__name__)
 
 class Pattern:
-    """
-    Represents a single extraction pattern with its name, regex, and field names.
-    """
-    def __init__(self,
-                 name: str,
-                 regex: str,
-                 fields: Optional[List[str]] = None,
-                 flags: int = 0):
-        if not name:
-            raise ValueError("Pattern name cannot be empty.")
-        if not regex:
-            raise ValueError("Pattern regex cannot be empty.")
-
+    def __init__(self, name: str, pattern_str: str, fields: list = None):
         self.name = name
-        self.regex = regex
+        self.pattern_str = pattern_str
         self.fields = fields if fields is not None else []
-        self.flags = flags
-        self._compiled_regex = self._compile_regex()
+        self.regex = None
+        self.is_valid = False  # Flag to indicate successful compilation
 
-        num_groups = self._compiled_regex.groups
-        if self.fields:
-            if len(self.fields) != num_groups:
-                raise ValueError(
-                    f"Number of fields ({len(self.fields)}) does not match "
-                    f"number of capture groups ({num_groups}) for pattern '{self.name}'."
-                )
-        elif num_groups > 0:
-            # If fields are not provided but groups exist, we should at least acknowledge it
-            pass
-
-    def _compile_regex(self) -> re.Pattern:
-        """
-        Compiles the regex string for efficient matching.
-        """
         try:
-            return re.compile(self.regex, self.flags)
+            self.regex = re.compile(pattern_str)
+            self.is_valid = True
         except re.error as e:
-            raise ValueError(f"Invalid regex for pattern '{self.name}': {e}") from e
+            logger.error(f"Invalid regex pattern for '{self.name}': '{pattern_str}' - Error: {e}")
+            # self.regex remains None and self.is_valid is False
 
-    def match(self, text: str) -> Optional[re.Match]:
-        """
-        Attempts to find the pattern against the given text.
-        Returns a re.Match object if found, otherwise None.
-        """
-        return self._compiled_regex.search(text)
+    def match(self, text: str) -> dict | None:
+        if not self.is_valid or not self.regex:  # Ensure pattern was compiled successfully
+            return None
+        
+        match = self.regex.search(text)
+        if match:
+            extracted_data = {}
+            if self.fields:
+                # If specific fields are defined, try to extract them.
+                # Use groupdict().get() for safer access to optional named groups,
+                # returning None if the group is not present in this specific match.
+                for field_name in self.fields:
+                    value = match.groupdict().get(field_name)
+                    if value is None:
+                        logger.debug(f"Field '{field_name}' not found in match for pattern '{self.name}'.")
+                    extracted_data[field_name] = value
+            else:
+                # If no specific fields are defined, capture all named groups
+                extracted_data.update(match.groupdict())
+            return extracted_data
+        return None
 
-    def __repr__(self) -> str:
-        return (
-            f"Pattern(name='{self.name}', regex='{self.regex}', "
-            f"fields={self.fields}, flags={self.flags})"
-        )
+def load_patterns_from_config(config_data: dict) -> list['Pattern']:
+    """
+    Loads patterns from a dictionary configuration.
+    Expected config structure:
+    patterns:
+      - name: my_pattern
+        pattern: "REGEX_STRING_WITH_(?P<field>...)"
+        fields: [field1, field2]
+    """
+    patterns = []
+    if 'patterns' in config_data and isinstance(config_data['patterns'], list):
+        for pattern_config in config_data['patterns']:
+            name = pattern_config.get('name')
+            pattern_str = pattern_config.get('pattern')
+            fields = pattern_config.get('fields')
+
+            # Ensure both name and pattern string are provided and not None
+            if name and pattern_str is not None:
+                pattern_instance = Pattern(name, pattern_str, fields)
+                if pattern_instance.is_valid:  # Only add patterns that compiled successfully
+                    patterns.append(pattern_instance)
+                else:
+                    logger.warning(f"Skipping invalid pattern '{name}' due to compilation errors.")
+            else:
+                logger.warning(f"Skipping malformed pattern entry (missing name or pattern string): {pattern_config}")
+    return patterns
