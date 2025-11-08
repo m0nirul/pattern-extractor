@@ -1,68 +1,34 @@
 import re
-import logging
-
-logger = logging.getLogger(__name__)
+from typing import List, Optional
 
 class Pattern:
-    def __init__(self, name: str, pattern_str: str, fields: list = None):
+    """
+    Represents a single extraction pattern, defined by a name, a regex,
+    and optional field names for capturing groups.
+    """
+    def __init__(self, name: str, regex_str: str, fields: Optional[List[str]] = None):
+        if not isinstance(name, str) or not name:
+            raise ValueError("Pattern name must be a non-empty string.")
+        if not isinstance(regex_str, str) or not regex_str:
+            raise ValueError("Pattern regex_str must be a non-empty string.")
+
         self.name = name
-        self.pattern_str = pattern_str
-        self.fields = fields if fields is not None else []
-        self.regex = None
-        self.is_valid = False  # Flag to indicate successful compilation
-
+        self.regex_str = regex_str
         try:
-            self.regex = re.compile(pattern_str)
-            self.is_valid = True
+            self.regex = re.compile(regex_str) # Compile regex on creation
         except re.error as e:
-            logger.error(f"Invalid regex pattern for '{self.name}': '{pattern_str}' - Error: {e}")
-            # self.regex remains None and self.is_valid is False
+            raise ValueError(f"Invalid regex pattern '{regex_str}': {e}") from e
+        self.fields = fields if fields is not None else []
 
-    def match(self, text: str) -> dict | None:
-        if not self.is_valid or not self.regex:  # Ensure pattern was compiled successfully
-            return None
-        
-        match = self.regex.search(text)
-        if match:
-            extracted_data = {}
-            if self.fields:
-                # If specific fields are defined, try to extract them.
-                # Use groupdict().get() for safer access to optional named groups,
-                # returning None if the group is not present in this specific match.
-                for field_name in self.fields:
-                    value = match.groupdict().get(field_name)
-                    if value is None:
-                        logger.debug(f"Field '{field_name}' not found in match for pattern '{self.name}'.")
-                    extracted_data[field_name] = value
-            else:
-                # If no specific fields are defined, capture all named groups
-                extracted_data.update(match.groupdict())
-            return extracted_data
-        return None
+    def __repr__(self):
+        return f"Pattern(name='{self.name}', regex_str='{self.regex_str}', fields={self.fields})"
 
-def load_patterns_from_config(config_data: dict) -> list['Pattern']:
-    """
-    Loads patterns from a dictionary configuration.
-    Expected config structure:
-    patterns:
-      - name: my_pattern
-        pattern: "REGEX_STRING_WITH_(?P<field>...)"
-        fields: [field1, field2]
-    """
-    patterns = []
-    if 'patterns' in config_data and isinstance(config_data['patterns'], list):
-        for pattern_config in config_data['patterns']:
-            name = pattern_config.get('name')
-            pattern_str = pattern_config.get('pattern')
-            fields = pattern_config.get('fields')
+    def __eq__(self, other):
+        if not isinstance(other, Pattern):
+            return NotImplemented
+        return (self.name == other.name and
+                self.regex_str == other.regex_str and
+                self.fields == other.fields)
 
-            # Ensure both name and pattern string are provided and not None
-            if name and pattern_str is not None:
-                pattern_instance = Pattern(name, pattern_str, fields)
-                if pattern_instance.is_valid:  # Only add patterns that compiled successfully
-                    patterns.append(pattern_instance)
-                else:
-                    logger.warning(f"Skipping invalid pattern '{name}' due to compilation errors.")
-            else:
-                logger.warning(f"Skipping malformed pattern entry (missing name or pattern string): {pattern_config}")
-    return patterns
+    def __hash__(self):
+        return hash((self.name, self.regex_str, tuple(self.fields)))
