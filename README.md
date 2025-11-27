@@ -12,110 +12,120 @@ A Python tool to define, extract, and structure data from semi-structured text f
 
 ## Installation
 
-1.  **Clone the repository:**
-    ```bash
-    git clone https://github.com/your-username/pattern-extractor.git
-    cd pattern-extractor
-    ```
+To install the pattern-extractor, you can clone the repository and install it:
 
-2.  **Install dependencies:**
-    ```bash
-    pip install -r requirements.txt
-    ```
+```bash
+git clone https://github.com/your-username/pattern-extractor.git
+cd pattern-extractor
+pip install .
+```
 
-3.  **Install the package (optional, for CLI access from anywhere):**
-    ```bash
-    pip install .
-    ```
+Alternatively, if it's published on PyPI:
+
+```bash
+pip install pattern-extractor
+```
 
 ## Usage
 
-`pattern-extractor` is a command-line tool. It requires a configuration file that defines your patterns and input sources, and optionally specifies output format and destination.
+The `pattern-extractor` tool takes a configuration file defining your patterns and one or more input files (or standard input) to process. It then outputs the extracted data in a specified format.
 
-### Basic Command
+### 1. Define Your Patterns (patterns.yaml)
 
-```bash
-python -m pattern_extractor --config config.yaml --input my_logs.txt --output extracted_data.json
-```
+Create a YAML or JSON file (e.g., `patterns.yaml`) to specify your extraction rules. Each pattern requires a `name`, a `regex` or `keywords` definition, and an `output_format`.
 
-Or, if installed:
-
-```bash
-pattern-extractor --config config.yaml --input my_logs.txt --output extracted_data.json
-```
-
-### Command-line Arguments
-
-*   `-c`, `--config`: Path to the YAML configuration file (required).
-*   `-i`, `--input`: Path to the input file(s) or directory. Can be specified multiple times. Supports glob patterns.
-*   `-o`, `--output`: Path to the output file. The format is inferred from the extension (e.g., `.json`, `.csv`, `.yaml`).
-*   `-f`, `--format`: Explicitly set output format (e.g., `json`, `csv`, `yaml`). Overrides file extension inference.
-*   `-s`, `--stream`: Read from standard input (stdin) continuously.
-*   `-v`, `--verbose`: Enable verbose output for debugging.
-
-### Defining Patterns
-
-The core of `pattern-extractor` is its YAML configuration file. This file defines the patterns to search for, how to name the extracted fields, and optional filtering rules.
-
-Each pattern is defined under the `patterns` key, with a unique name for the pattern itself.
+Here's an example `patterns.yaml`:
 
 ```yaml
-# config.yaml
-
 patterns:
-  # Pattern to extract log level, timestamp, and message from a common log format
-  log_entry:
-    regex: '^(\\S+) (\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2},\\d{3}) (.*)$'
-    fields:
-      - level
-      - timestamp
-      - message
-    # Optional: filter by keywords if you only want specific log levels, for example
-    # keywords:
-    #   include: ["ERROR", "WARN"]
-    #   exclude: ["DEBUG"]
-
-  # Pattern to extract specific key-value pairs from a configuration line
-  config_setting:
-    regex: '^\\s*([a-zA-Z_]+)\\s*=\\s*(.+)\\s*$'
-    fields:
-      - setting_name
-      - setting_value
-
-  # Pattern with a simple keyword match (no explicit regex needed for simple cases)
-  error_summary:
+  - name: "ServerError"
+    regex: "ERROR (?P<timestamp>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) (?P<level>\w+): (?P<message>.+) in file (?P<file>.+) at line (?P<line>\d+)"
+    output_format: "json"
+  - name: "AccessLogEntry"
+    regex: '(?P<ip>\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}) - - \[(?P<datetime>[^\]]+)\] "(?P<method>\S+) (?P<path>\S+) (?P<protocol>\S+)" (?P<status>\d+) (?P<size>\d+)'
+    output_format: "csv"
+  - name: "InfoMessage"
     keywords:
-      include: ["ERROR", "Exception"]
-    # No 'fields' needed if you just want to capture the whole matching line,
-    # or if you want to apply more complex extraction based on other patterns.
-    # However, you can still define fields if the keyword implies a structure to capture.
-    regex: '^.*ERROR: (.*)$' # If you want to capture the specific error message after 'ERROR:'
-    fields:
-      - error_description
-
-# Optional: Define global output settings
-output_settings:
-  format: csv
-  headers: true # Include headers in CSV output
-
+      - "INFO"
+      - "Application started"
+    output_format: "json"
 ```
 
-**Pattern Definition Keys:**
+### 2. Prepare Your Input Data (sample.log)
 
-*   `regex` (string, optional): A regular expression string used to match and capture data. Named capture groups `(?P<name>...)` in the regex will automatically be mapped to field names.
-*   `fields` (list of strings, optional): A list of names for the captured groups in the `regex`. The order must match the order of capturing groups in the `regex`.
-*   `keywords` (object, optional): Define keyword-based matching.
-    *   `include` (list of strings, optional): The line must contain *any* of these keywords to match.
-    *   `exclude` (list of strings, optional): The line must *not* contain *any* of these keywords to match.
+Create a file with the semi-structured text you want to extract data from. For example, `sample.log`:
 
-## Examples
+```
+INFO 2023-10-27 10:00:01: Application started.
+ERROR 2023-10-27 10:05:30 ERROR: Failed to connect to DB in file database.py at line 123
+192.168.1.1 - - [27/Oct/2023:10:06:01 +0000] "GET /index.html HTTP/1.1" 200 1234
+WARN 2023-10-27 10:07:15: Low disk space warning.
+ERROR 2023-10-27 10:10:00 ERROR: Null pointer exception in file worker.py at line 45
+```
 
-Coming soon!
+### 3. Run the Extractor
 
-## Contributing
+Execute the `pattern-extractor` command-line tool, specifying your configuration file and input files. You can also redirect standard input.
 
-Contributions are welcome! Please feel free to submit a Pull Request.
+```bash
+pattern-extractor --config patterns.yaml --input sample.log --output extracted_data.json
+```
 
-## License
+#### Command-line Options:
 
-This project is licensed under the MIT License - see the LICENSE file for details.
+*   `--config <file>`: Path to the pattern configuration file (YAML or JSON).
+*   `--input <file> [<file> ...]`: One or more input files to process. If not provided, reads from stdin.
+*   `--output <file>`: Path to the output file. If not provided, prints to stdout.
+*   `--format <csv|json|yaml>`: Override the output format specified in patterns (or set a global default). This applies if a pattern doesn't specify its own `output_format`. Default is JSON.
+*   `--verbose`: Enable verbose output for debugging.
+
+### 4. View Extracted Data (extracted_data.json)
+
+After running the command, `extracted_data.json` will contain structured data extracted according to your patterns.
+
+```json
+[
+  {
+    "pattern_name": "InfoMessage",
+    "original_line": "INFO 2023-10-27 10:00:01: Application started.",
+    "extracted_data": {}
+  },
+  {
+    "pattern_name": "ServerError",
+    "original_line": "ERROR 2023-10-27 10:05:30 ERROR: Failed to connect to DB in file database.py at line 123",
+    "extracted_data": {
+      "timestamp": "2023-10-27 10:05:30",
+      "level": "ERROR",
+      "message": "Failed to connect to DB",
+      "file": "database.py",
+      "line": "123"
+    }
+  },
+  {
+    "pattern_name": "AccessLogEntry",
+    "original_line": "192.168.1.1 - - [27/Oct/2023:10:06:01 +0000] \"GET /index.html HTTP/1.1\" 200 1234",
+    "extracted_data": {
+      "ip": "192.168.1.1",
+      "datetime": "27/Oct/2023:10:06:01 +0000",
+      "method": "GET",
+      "path": "/index.html",
+      "protocol": "HTTP/1.1",
+      "status": "200",
+      "size": "1234"
+    }
+  },
+  {
+    "pattern_name": "ServerError",
+    "original_line": "ERROR 2023-10-27 10:10:00 ERROR: Null pointer exception in file worker.py at line 45",
+    "extracted_data": {
+      "timestamp": "2023-10-27 10:10:00",
+      "level": "ERROR",
+      "message": "Null pointer exception",
+      "file": "worker.py",
+      "line": "45"
+    }
+  }
+]
+```
+
+For patterns configured with `output_format: "csv"`, the output for those specific extractions would be formatted as CSV rows.
