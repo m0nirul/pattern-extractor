@@ -1,69 +1,76 @@
 import re
-from typing import List, Dict, Any, Optional
+import sys
 
-from .patterns import Pattern
-
-class Extractor:
+class PatternExtractor:
     """
-    Core class for extracting structured data from text using defined patterns.
-    It iterates through a list of patterns and attempts to match them against
-    input text, returning structured data upon a successful match.
-    """
-    def __init__(self, patterns: List[Pattern]):
-        if not all(isinstance(p, Pattern) for p in patterns):
-            raise TypeError("All items in the patterns list must be instances of Pattern.")
-        self.patterns = patterns
-        # Pre-process patterns for efficient lookup during extraction
-        self._compiled_patterns = [(p.name, p.regex, p.fields) for p in patterns]
+    Core class for extracting data from text content using defined patterns.
 
-    def extract(self, text: str) -> Optional[Dict[str, Any]]:
+    Initializes with a set of compiled regular expressions and corresponding
+    field names. Provides methods to extract structured data from raw text
+    or directly from files.
+    """
+    def __init__(self, patterns):
         """
-        Attempts to extract data from a single line or block of text using the
-        configured patterns.
+        Initializes the PatternExtractor with a list of compiled patterns.
 
         Args:
-            text: The input text string to process.
+            patterns (list): A list of tuples, where each tuple contains
+                             (pattern_name, compiled_regex, field_names).
+                             `compiled_regex` is an `re.Pattern` object,
+                             and `field_names` is a list of strings for capture groups.
+        """
+        self.patterns = patterns # patterns is a list of (name, regex_obj, field_names)
+
+    def extract(self, text_content):
+        """
+        Extracts data from a given text content using the configured patterns.
+
+        Iterates through all defined patterns and attempts to find all matches
+        within the provided text. For each match, it captures the named fields
+        into a dictionary.
+
+        Args:
+            text_content (str): The text string from which to extract data.
 
         Returns:
-            A dictionary containing 'pattern_name' and 'extracted_data' if a match
-            is found, otherwise None. 'extracted_data' is a dictionary mapping
-            field names to captured values.
+            list: A list of dictionaries, where each dictionary represents
+                  a matched pattern and its extracted fields. Each dictionary
+                  includes a `_pattern_name` key to identify the source pattern.
+                  Returns an empty list if no matches are found.
         """
-        for pattern_name, compiled_regex, field_names in self._compiled_patterns:
-            match = compiled_regex.search(text)
-            if match:
-                extracted_data: Dict[str, Any] = {}
+        results = []
+        for name, regex, field_names in self.patterns:
+            for match in regex.finditer(text_content):
+                data = {"_pattern_name": name}
+                for i, field_name in enumerate(field_names):
+                    try:
+                        data[field_name] = match.group(i + 1) # Group 0 is full match
+                    except IndexError:
+                        data[field_name] = None # Field not captured if group not present
+                results.append(data)
+        return results
 
-                # Prioritize named groups from the regex (e.g., (?P<field>...))
-                if match.groupdict():
-                    extracted_data.update(match.groupdict())
-                # If fields are explicitly defined in the Pattern and no named groups
-                elif field_names:
-                    # Map captured groups by index to defined field names
-                    for i, field_name in enumerate(field_names):
-                        try:
-                            # Group 0 is the entire match, so start from 1 for captured groups
-                            extracted_data[field_name] = match.group(i + 1)
-                        except IndexError:
-                            # This can happen if field_names has more entries than actual groups captured
-                            # Could be a misconfiguration or a pattern that doesn't always capture all groups
-                            extracted_data[field_name] = None # Explicitly set to None for missing groups
-                # Fallback: if no named groups and no explicit field names, capture all groups
-                else:
-                    groups = match.groups()
-                    if groups:
-                        # If there's only one capturing group, return it directly under a 'value' key
-                        if len(groups) == 1:
-                            extracted_data['value'] = groups[0]
-                        # If multiple groups, return them as a list under 'values' key
-                        else:
-                            extracted_data['values'] = list(groups)
-                    # If no groups were captured but a match occurred (e.g., a simple keyword match)
-                    elif not extracted_data: # Ensure it's not already populated by named groups logic
-                        extracted_data['match'] = match.group(0) # Store the entire matched string
+    def extract_from_file(self, file_path):
+        """
+        Extracts data from a specified file path.
 
-                return {
-                    "pattern_name": pattern_name,
-                    "extracted_data": extracted_data
-                }
-        return None
+        Reads the entire content of the file and then delegates to the `extract`
+        method for processing.
+
+        Args:
+            file_path (str): The path to the text file to process.
+
+        Returns:
+            list: A list of dictionaries with extracted data, similar to `extract`.
+                  Returns an empty list if the file cannot be read or no data is extracted.
+        """
+        try:
+            with open(file_path, 'r', encoding='utf-8') as f:
+                content = f.read()
+            return self.extract(content)
+        except FileNotFoundError:
+            print(f"Error: File not found at {file_path}", file=sys.stderr)
+            return []
+        except Exception as e:
+            print(f"Error reading file {file_path}: {e}", file=sys.stderr)
+            return []
